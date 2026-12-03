@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest';
+import type { Outcome } from '../src/engine/types.ts';
+import { predict, runBase, runCurrent, runEngine } from '../src/engine/engine.ts';
+import { Memory } from '../src/engine/memory.ts';
+import { detectPattern, pricesOf, seriesOf, zigzag } from '../src/engine/series.ts';
+import { parseSequence } from '../src/engine/parse.ts';
+import { binomPValue, mergeEvals, seqStats, summarize, wilson } from '../src/engine/stats.ts';
+import { fairSpins, mulberry32, stickySpins, toSessions } from '../scripts/rng.ts';
+
+const S = (s: string) => s.split('') as Outcome[];
+
+describe('série de preços', () => {
+  it('preto sobe, vermelho desce, zero fica', () => {
+    expect(pricesOf(S('BBRZB'))).toEqual([0, 1, 2, 1, 1, 2]);
+  });
+
+  it('zigzag marca topos e fundos depois de voltar 2 níveis', () => {
+    // 0 1 2 3 2 1 2 3 4 3 2
+    const p = pricesOf(S('BBBRRBBBRR'));
+    const zz = zigzag(p, p.length - 1);
+    expect(zz.pivots.map((x) => [x.type, x.p])).toEqual([['L', 0], ['H', 3], ['L', 1], ['H', 4]]);
+    expect(zz.dir).toBe(-1);
+  });
+});
+
+describe('figuras', () => {
+  it('detecta topo duplo (M) com a perna direita descendo', () => {
+    // sobe a 4, cai a 2, sobe a 4, cai a 2
+    const seq = S('BBBBRRBBRR');
+    const p = pricesOf(seq);
+    const zz = zigzag(p, p.length - 1);
+    const pat = detectPattern(p, p.length - 1, zz);
+    expect(pat?.kind).toBe('M');
+    expect(pat?.dir).toBe(-1);
+  });
+
+  it('detecta fundo duplo (W)', () => {
+    const seq = S('RRRRBBRRBB');
+    const p = pricesOf(seq);
+    const pat = detectPattern(p, p.length - 1, zigzag(p, p.length - 1));
+    expect(pat?.kind).toBe('W');
+    expect(pat?.dir).toBe(1);
+  });
+});
+
+describe('importação', () => {
+  it('aceita letras, números e emojis', () => {
+    expect(parseSequence('PPV z').spins.map((s) => s.o)).toEqual(['B', 'B', 'R', 'Z']);
+    expect(parseSequence('32, 15 0 26').spins).toEqual([
+      { o: 'R', n: 32 }, { o: 'B', n: 15 }, { o: 'Z', n: 0 }, { o: 'B', n: 26 },
+    ]);
+    expect(parseSequence('⚫🔴🟢').spins.map((s) => s.o)).toEqual(['B', 'R', 'Z']);
+  });
+
+  it('inverte lista do mais recente para o mais antigo e aponta inválidos', () => {
+    const r = parseSequence('P V X 40', true);
+    expect(r.spins.map((s) => s.o)).toEqual(['R', 'B']);
+    expect(r.invalid).toEqual(['X', '40']);
+  });
+});
+
+describe('motor', () => {
+  it('não olha o futuro: a previsão em t só depende de seq[0..t-1]', () => {
+    const seq = fairSpins(mulberry32(7), 300);
+    const full = seriesOf(seq);
+    const mem = new Memory();
+    for (let t = 0; t < 120; t++) mem.learn(seq, t, predict(seq, full, t, mem));
+    for (const t of [120, 150, 200]) {
+      const a = predict(seq, full, t, mem.clone());
+      const cut = seq.slice(0, t);
+      const b = predict(cut, seriesOf(cut), t, mem.clone());
+      expect(a.score).toBeCloseTo(b.score, 12);
+      expect(a.readings.map((r) => r.text)).toEqual(b.readings.map((r) => r.text));
+    }
+  });
+
+  it('cache das outras sessões dá o mesmo resultado que rodar tudo', () => {
+    const rand = mulberry32(3);
+    const sessions = toSessions([fairSpins(rand, 200), fairSpins(rand, 150), fairSpins(rand, 90)]);
+    const full = runEngine(sessions, 'sim-1', true);
+    const cached = runCurrent(runBase(sessions, 'sim-1', true), sessions[1]);
+    expect(cached.next?.score).toBe(full.next?.score);
+    expect(mergeEvals(cached.evals).length).toBe(440);
+  });
+
+  it('roleta justa: acerto fica perto de 50% (não existe vantagem)', () => {
+    const rand = mulberry32(2024);
+    const sessions = toSessions(Array.from({ length: 20 }, () => fairSpins(rand, 500)));
+    const s = summarize(mergeEvals(runEngine(sessions, 'sim-19', true).evals));
+    expect(s.n).toBeGreaterThan(9000);
+    expect(s.hits / s.n).toBeGreaterThan(0.48);
+    expect(s.hits / s.n).toBeLessThan(0.52);
+  });
+
+  it('roleta com vício real (repete a cor 60%): o motor aprende e acerta acima de 55%', () => {
+    const rand = mulberry32(99);
+    const sessions = toSessions(Array.from({ length: 10 }, () => stickySpins(rand, 400, 0.6)));
+    const s = summarize(mergeEvals(runEngine(sessions, 'sim-9', true).evals));
+    expect(s.hits / s.n).toBeGreaterThan(0.55);
+  });
+});
+
+describe('estatística', () => {
+  it('intervalo de Wilson e p-valor binomial', () => {
+    const [lo, hi] = wilson(50, 100);
+    expect(lo).toBeCloseTo(0.404, 2);
+    expect(hi).toBeCloseTo(0.596, 2);
+    expect(binomPValue(50, 100)).toBeCloseTo(1, 5);
+    expect(binomPValue(60, 100)).toBeCloseTo(0.0569, 3);
+    expect(binomPValue(5600, 10000)).toBeLessThan(1e-6);
+  });
+
+  it('teste de sequências: alternância perfeita dá z alto; blocos longos dão z negativo', () => {
+    const alt = S('BR'.repeat(30));
+    expect(seqStats([alt]).runsTest!.z).toBeGreaterThan(5);
+    const blocks = S('BBBBBBBBBBRRRRRRRRRR'.repeat(3));
+    expect(seqStats([blocks]).runsTest!.z).toBeLessThan(-4);
+  });
+
+  it('conta sequências e maior sequência', () => {
+    const st = seqStats([S('BBBRZRRBB')]);
+    expect(st.longestB).toBe(3);
+    expect(st.longestR).toBe(2);
+    expect(st.zero).toBe(1);
+    expect(st.current).toEqual({ color: 'B', k: 2 });
+    expect(st.sinceZero).toBe(4);
+  });
+});

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# Dados das sessões (ficam só no seu computador)
+data/
+*.log
+.DS_Store

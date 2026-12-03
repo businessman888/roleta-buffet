@@ -1,0 +1,31 @@
+{
+  "name": "roleta-buffet",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Análise gráfica de rodadas de roleta (preto/vermelho) com princípios de trading e placar de acertos.",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server/index.ts",
+    "build": "vite build",
+    "start": "vite build && tsx server/index.ts --prod",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "simular": "tsx scripts/simulate.ts"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "express": "^5.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "vite": "^8.4.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

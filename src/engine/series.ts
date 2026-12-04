@@ -1,4 +1,4 @@
-import type { Dir, Outcome } from './types.ts';
+import type { Dir, LegInfo, Outcome } from './types.ts';
 import { dirOf } from './roulette.ts';
 
 /**
@@ -102,6 +102,24 @@ export function zigzag(prices: number[], to: number, from = Math.max(0, to - ZZ_
     }
   }
   return { pivots, dir, ext: { i: extI, p: extP } };
+}
+
+/** Perna atual: do último topo/fundo confirmado até o extremo atual. */
+export function legAt(prices: number[], t: number, zz: ZigZag): LegInfo | null {
+  if (zz.dir === 0 || zz.pivots.length === 0) return null;
+  const from = zz.pivots[zz.pivots.length - 1];
+  return { dir: zz.dir, len: Math.abs(zz.ext.p - from.p), atTip: prices[t] === zz.ext.p };
+}
+
+/** IFR (% de pretos) das últimas `len` rodadas sem zero antes do índice i. null se tiver menos de 10. */
+export function rsiAt(seq: Outcome[], i: number, len = 14): number | null {
+  let ups = 0, n = 0;
+  for (let k = i - 1; k >= 0 && n < len; k--) {
+    if (seq[k] === 'Z') continue;
+    n++;
+    if (seq[k] === 'B') ups++;
+  }
+  return n < 10 ? null : (100 * ups) / n;
 }
 
 /** Sequência atual de cores iguais (zero quebra a sequência). */

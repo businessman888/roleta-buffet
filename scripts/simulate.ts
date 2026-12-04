@@ -4,7 +4,8 @@
  *   npm run simular -- viciada 0.6  → roleta que repete a cor com 60% de chance
  */
 import { runEngine } from '../src/engine/engine.ts';
-import { BUCKETS, INDICATORS, SIGNAL_THRESHOLD } from '../src/engine/meta.ts';
+import { BUCKETS, INDICATORS, SIGNAL_THRESHOLD, STRATEGY_LABEL } from '../src/engine/meta.ts';
+import { compareStrategies, STRATEGIES } from '../src/engine/compare.ts';
 import { mergeEvals, summarize, verdict } from '../src/engine/stats.ts';
 import { fairSpins, mulberry32, stickySpins, toSessions } from './rng.ts';
 
@@ -38,3 +39,10 @@ BUCKETS.forEach((b, i) => {
   const t = s.buckets[i];
   console.log(`  ${b.label.padEnd(22)} ${pc(t.hits, t.n).padStart(6)}  (${t.n})`);
 });
+
+console.log('\nPor estratégia:');
+const cmp = compareStrategies(sessions, sessions[sessions.length - 1].id, true);
+for (const st of STRATEGIES) {
+  const x = cmp[st];
+  console.log(`  ${STRATEGY_LABEL[st].padEnd(18)} ${pc(x.hits, x.n).padStart(6)}  de ${x.n} · banca ${x.bankAll.at(-1)} fichas`);
+}

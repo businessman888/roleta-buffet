@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { NewSpin, Session } from './engine/types.ts';
 import { api } from './api.ts';
 import { runBase, runCurrent } from './engine/engine.ts';
+import { compareStrategies } from './engine/compare.ts';
 import { computeOverlays } from './engine/overlays.ts';
 import { pricesOf } from './engine/series.ts';
 import { mergeEvals, seqStats, summarize } from './engine/stats.ts';
@@ -71,14 +72,14 @@ export default function App() {
 
   // ---- Motor (as outras sessões ficam em cache; só a atual é recalculada a cada rodada) ----
   const othersKey = sessions
-    ? `${settings.useGlobal}|${current?.id}|${sessions
+    ? `${settings.useGlobal}|${settings.strategy}|${current?.id}|${sessions
         .filter((s) => s.id !== current?.id)
         .map((s) => `${s.id}:${s.spins.length}`)
         .join(',')}`
     : '';
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const base = useMemo(() => (sessions ? runBase(sessions, current?.id ?? null, settings.useGlobal) : null), [othersKey]);
-  const engine = useMemo(() => (base ? runCurrent(base, current) : null), [base, current]);
+  const base = useMemo(() => (sessions ? runBase(sessions, current?.id ?? null, settings.useGlobal, settings.strategy) : null), [othersKey]);
+  const engine = useMemo(() => (base ? runCurrent(base, current, settings.strategy) : null), [base, current, settings.strategy]);
 
   const seq = useMemo(() => current?.spins.map((s) => s.o) ?? [], [current]);
   const prices = useMemo(() => pricesOf(seq), [seq]);
@@ -352,14 +353,14 @@ export default function App() {
               </button>
             </nav>
             {tab === 'placar' && (
-              <Scoreboard session={sessionSummary} global={globalSummary} memory={engine?.memory ?? null} useGlobal={settings.useGlobal} sessionsUsed={sessionsUsed} />
+              <Scoreboard session={sessionSummary} global={globalSummary} memory={engine?.memory ?? null} useGlobal={settings.useGlobal} sessionsUsed={sessionsUsed} onCompare={() => compareStrategies(sessions ?? [], current.id, settings.useGlobal)} strategy={settings.strategy} />
             )}
             {tab === 'stats' && <StatsPanel current={seq} all={allSeqs} />}
             {tab === 'como' && <HowItWorks />}
           </section>
             </div>
 
-            <PredictionPanel next={engine?.next ?? null} spinsCount={current.spins.length} memory={engine?.memory ?? null} sinceZero={sinceZero} />
+            <PredictionPanel next={engine?.next ?? null} seq={seq} memory={engine?.memory ?? null} sinceZero={sinceZero} strategy={settings.strategy} onStrategy={(strategy) => setSettings({ ...settings, strategy })} />
           </main>
         </>
       )}

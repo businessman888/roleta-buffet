@@ -1,7 +1,9 @@
+import type { Strategy } from './engine/types.ts';
 import { useEffect, useState } from 'react';
 
 export interface Settings {
   useGlobal: boolean;
+  strategy: Strategy;
   mode: 'linha' | 'velas';
   windowSize: number; // 0 = tudo
   candle: number;
@@ -18,6 +20,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   useGlobal: true,
+  strategy: 'auto',
   mode: 'linha',
   windowSize: 80,
   candle: 5,

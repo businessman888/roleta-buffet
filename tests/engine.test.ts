@@ -100,6 +100,43 @@ describe('motor', () => {
   });
 });
 
+describe('estratégias', () => {
+  const acc = (seqs: Outcome[][], strategy: 'auto' | 'seguir' | 'quebra') => {
+    const sessions = toSessions(seqs);
+    const s = summarize(mergeEvals(runEngine(sessions, sessions[sessions.length - 1].id, true, strategy).evals));
+    return s.hits / s.n;
+  };
+
+  it('roleta que repete a cor: "seguir tendência" vence "prever quebra"', () => {
+    const rand = mulberry32(5);
+    const seqs = Array.from({ length: 8 }, () => stickySpins(rand, 400, 0.6));
+    expect(acc(seqs, 'seguir')).toBeGreaterThan(acc(seqs, 'quebra') + 0.03);
+  });
+
+  it('roleta que alterna demais: "prever quebra" vence "seguir tendência"', () => {
+    const rand = mulberry32(6);
+    const seqs = Array.from({ length: 8 }, () => stickySpins(rand, 400, 0.4));
+    expect(acc(seqs, 'quebra')).toBeGreaterThan(acc(seqs, 'seguir') + 0.03);
+  });
+
+  it('o automático aprende o lado certo nos dois casos', () => {
+    const rand = mulberry32(7);
+    const sticky = Array.from({ length: 8 }, () => stickySpins(rand, 400, 0.6));
+    const alt = Array.from({ length: 8 }, () => stickySpins(rand, 400, 0.4));
+    expect(acc(sticky, 'auto')).toBeGreaterThan(0.55);
+    expect(acc(alt, 'auto')).toBeGreaterThan(0.55);
+  });
+
+  it('a previsão separa as puxadas de cada lado e marca votos a favor / contra o movimento', () => {
+    const seq = S('RRRRBBBBBBBB'.repeat(3));
+    const p = predict(seq, seriesOf(seq), seq.length, new Memory());
+    const sum = p.readings.reduce((a, r) => a + r.contrib, 0);
+    expect(p.pull.black - p.pull.red).toBeCloseTo(sum, 9);
+    expect(p.move).toBe(1);
+    for (const r of p.readings) if (r.dir !== 0) expect(r.side).toBe(r.dir === 1 ? 'favor' : 'contra');
+  });
+});
+
 describe('estatística', () => {
   it('intervalo de Wilson e p-valor binomial', () => {
     const [lo, hi] = wilson(50, 100);

@@ -40,7 +40,7 @@ export const INDICATORS: IndicatorMeta[] = [
     short: 'SEQ',
     baseWeight: 1,
     description:
-      'Olha quantas cores iguais vieram seguidas e consulta o histórico: depois de k iguais, quantas vezes continuou e quantas vezes virou. Sem histórico, usa sua regra inicial: 3+ iguais tendem a continuar.',
+      'Olha quantas cores iguais vieram seguidas e consulta o histórico: depois de k iguais, quantas vezes continuou e quantas vezes virou. Só opina quando já viu pelo menos 10 casos daquele tamanho; antes disso fica sem voto (não chuta continuar nem quebrar).',
   },
   {
     id: 'padrao',
@@ -74,6 +74,22 @@ export const INDICATORS: IndicatorMeta[] = [
     description:
       'LTA liga os dois últimos fundos ascendentes; LTB, os dois últimos topos descendentes. Tocar a linha = tende a quicar; romper a linha = tende a virar a tendência.',
   },
+  {
+    id: 'divergencia',
+    name: 'Divergência (preço × força)',
+    short: 'DIV',
+    baseWeight: 1,
+    description:
+      'Ferramenta de quebra. Quando o gráfico faz um topo igual ou mais alto que o anterior, mas com menos força (IFR menor), a alta está perdendo fôlego → favorece vermelho. Fundo igual ou mais baixo com menos força vendedora → favorece preto.',
+  },
+  {
+    id: 'exaustao',
+    name: 'Exaustão da perna',
+    short: 'EXA',
+    baseWeight: 1,
+    description:
+      'Ferramenta de quebra. Mede quantas linhas a perna atual já andou desde o último topo/fundo e consulta o histórico: quando uma perna desse tamanho está na ponta, quantas vezes ela esticou mais uma linha e quantas vezes virou. Opina a partir de 10 casos.',
+  },
 ];
 
 export const INDICATOR_INDEX: Record<IndicatorId, number> = Object.fromEntries(
@@ -102,5 +118,24 @@ export const NGRAM_MAX = 6;
 export const NGRAM_MIN = 2;
 export const NGRAM_MIN_SUPPORT = 15;
 export const STREAK_MIN_SUPPORT = 10;
+export const LEG_MAX_KEY = 10;
+export const LEG_MIN_SUPPORT = 10;
+/** Diferença mínima de IFR (pontos) para chamar de divergência (~2 rodadas em 14). */
+export const DIV_MIN_GAP = 10;
+
+/** Nomes das estratégias de leitura. */
+export const STRATEGY_LABEL: Record<'auto' | 'seguir' | 'quebra', string> = {
+  auto: 'Automático',
+  seguir: 'Seguir tendência',
+  quebra: 'Prever quebra',
+};
+
+/** Confiança a partir da força, nas mesmas faixas do placar. */
+export const CONFIDENCE = [
+  { label: 'muito baixa', dots: 1 },
+  { label: 'baixa', dots: 2 },
+  { label: 'média', dots: 3 },
+  { label: 'alta', dots: 4 },
+];
 /** "Prior" do desempenho: começa como se tivesse 20 acertos e 20 erros. */
 export const PERF_PRIOR = 40;

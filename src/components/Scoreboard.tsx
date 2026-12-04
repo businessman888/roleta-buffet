@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import type { Summary } from '../engine/stats.ts';
 import { verdict, wilson } from '../engine/stats.ts';
-import { BUCKETS, INDICATORS, SIGNAL_THRESHOLD } from '../engine/meta.ts';
+import { BUCKETS, INDICATORS, SIGNAL_THRESHOLD, STRATEGY_LABEL } from '../engine/meta.ts';
+import { STRATEGIES } from '../engine/compare.ts';
+import type { Strategy } from '../engine/types.ts';
 import type { Memory } from '../engine/memory.ts';
 import { fmtNum, fmtPct } from '../hooks.ts';
 import { MiniChart } from './MiniChart.tsx';
@@ -12,11 +14,88 @@ interface Props {
   memory: Memory | null;
   useGlobal: boolean;
   sessionsUsed: number;
+  strategy: Strategy;
+  onCompare: () => Record<Strategy, Summary>;
 }
 
 const acc = (h: number, n: number) => (n ? fmtPct(h / n, 1) : '—');
 
-export function Scoreboard({ session, global, memory, useGlobal, sessionsUsed }: Props) {
+const signed = (x: number) => `${x > 0 ? '+' : ''}${x}`;
+const tone = (x: number) => (x > 0 ? 'pos' : x < 0 ? 'neg' : '');
+
+function StrategyCompare({ strategy, onCompare, total }: { strategy: Strategy; onCompare: () => Record<Strategy, Summary>; total: number }) {
+  const [result, setResult] = useState<{ at: number; data: Record<Strategy, Summary> } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = () => {
+    setBusy(true);
+    // deixa o botão mostrar "calculando" antes do trabalho pesado
+    setTimeout(() => {
+      setResult({ at: total, data: onCompare() });
+      setBusy(false);
+    }, 20);
+  };
+  const best = result ? STRATEGIES.reduce((a, b) => (rate(result.data[b]) > rate(result.data[a]) ? b : a)) : null;
+  return (
+    <div className="compare">
+      <div className="compare-head">
+        <h4>Seguir ou quebrar? Comparação no seu histórico</h4>
+        <button className="ghost" onClick={run} disabled={busy}>
+          {busy ? 'Calculando…' : result ? 'Recalcular' : 'Comparar estratégias'}
+        </button>
+      </div>
+      <p className="muted small">
+        Refaz todas as previsões do histórico com cada estratégia (sempre só com o passado de cada rodada) e mostra qual teria acertado mais.
+        {result && result.at !== total && ' Há rodadas novas desde o último cálculo: clique em Recalcular.'}
+      </p>
+      {result && (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Estratégia</th>
+              <th>Leituras</th>
+              <th>Acerto</th>
+              <th>Faixa provável</th>
+              <th>Sinais fortes</th>
+              <th>Banca</th>
+            </tr>
+          </thead>
+          <tbody>
+            {STRATEGIES.map((st) => {
+              const r = result.data[st];
+              const [a, b] = wilson(r.hits, r.n);
+              return (
+                <tr key={st} className={st === strategy ? 'current' : ''}>
+                  <td>
+                    {STRATEGY_LABEL[st]}
+                    {st === strategy && <span className="muted small"> · em uso</span>}
+                    {st === best && r.n > 0 && <span className="best-tag">melhor</span>}
+                  </td>
+                  <td>{r.n}</td>
+                  <td>{acc(r.hits, r.n)}</td>
+                  <td className="muted">{r.n ? `${fmtPct(a)}–${fmtPct(b)}` : '—'}</td>
+                  <td>
+                    {acc(r.sigHits, r.sigN)} <span className="muted small">({r.sigN})</span>
+                  </td>
+                  <td className={tone(r.bankAll.at(-1)!)}>{signed(r.bankAll.at(-1)!)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {result && (
+        <p className="muted small">
+          Se as faixas prováveis das três se sobrepõem, a diferença ainda pode ser sorte. Só vale trocar de estratégia quando uma fica claramente acima das outras
+          com centenas de leituras.
+        </p>
+      )}
+    </div>
+  );
+}
+
+const rate = (s: Summary) => (s.n ? s.hits / s.n : 0);
+
+export function Scoreboard({ session, global, memory, useGlobal, sessionsUsed, strategy, onCompare }: Props) {
   const [scope, setScope] = useState<'sessao' | 'todas'>('sessao');
   const s = scope === 'sessao' ? session : global;
   const v = verdict(s.hits, s.n);
@@ -74,6 +153,8 @@ export function Scoreboard({ session, global, memory, useGlobal, sessionsUsed }:
       <div className={`verdict ${v.level}`}>
         <b>Conclusão:</b> {v.text}
       </div>
+
+      <StrategyCompare strategy={strategy} onCompare={onCompare} total={global.predicted} />
 
       <div className="two-col">
         <div>

@@ -30,15 +30,20 @@ export type IndicatorId =
   | 'padrao'
   | 'figuras'
   | 'niveis'
-  | 'lta';
+  | 'lta'
+  | 'divergencia'
+  | 'exaustao';
 
 /**
- * Família do sinal, usada para ajustar o peso conforme o regime do gráfico:
- * - trend: segue o movimento (vale mais em tendência)
- * - reversion: aposta na volta (vale mais em mercado lateral)
- * - neutral: não depende do regime
+ * Estratégia de leitura:
+ * - auto: o regime do gráfico e o histórico decidem quanto vale seguir ou quebrar a tendência
+ * - seguir: votos a favor do movimento atual valem mais
+ * - quebra: votos contra o movimento atual (reversão) valem mais
  */
-export type Family = 'trend' | 'reversion' | 'neutral';
+export type Strategy = 'auto' | 'seguir' | 'quebra';
+
+/** O voto vai a favor do movimento atual do gráfico ou contra ele (aposta na quebra). */
+export type Side = 'favor' | 'contra';
 
 export interface Reading {
   id: IndicatorId;
@@ -48,13 +53,25 @@ export interface Reading {
   dir: Dir;
   /** 0..1 */
   strength: number;
-  family: Family;
+  /** Relação do voto com o movimento atual (null se neutro ou sem movimento definido). */
+  side: Side | null;
   text: string;
-  /** Peso final aplicado (base × regime × desempenho). */
+  /** Peso final aplicado (base × estratégia × desempenho). */
   weight: number;
   /** Fatores que compõem o peso, para exibir. */
-  regimeFactor: number;
+  strategyFactor: number;
   perfFactor: number;
+  /** Quanto este voto puxou o resultado: peso × direção × força (positivo = preto). */
+  contrib: number;
+}
+
+/** Perna atual do gráfico (do último topo/fundo confirmado até agora). */
+export interface LegInfo {
+  dir: Dir;
+  /** Quantas linhas a perna andou desde o último topo/fundo. */
+  len: number;
+  /** O preço está na ponta da perna (no ponto mais extremo dela). */
+  atTip: boolean;
 }
 
 export type RegimeKind = 'tendencia' | 'lateral' | 'misto' | 'indefinido';
@@ -77,6 +94,12 @@ export interface Prediction {
   signal: boolean;
   readings: Reading[];
   regime: Regime;
+  strategy: Strategy;
+  /** Direção do movimento atual: a cor da sequência em andamento. */
+  move: Dir;
+  leg: LegInfo | null;
+  /** Soma das puxadas para cada lado. */
+  pull: { black: number; red: number };
 }
 
 export interface EvalRecord {

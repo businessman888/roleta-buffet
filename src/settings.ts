@@ -13,6 +13,7 @@ export interface Settings {
     niveis: boolean;
     lt: boolean;
     fig: boolean;
+    shapes: boolean;
     zz: boolean;
     acertos: boolean;
   };
@@ -24,7 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mode: 'linha',
   windowSize: 80,
   candle: 5,
-  show: { mm: true, bb: false, niveis: true, lt: true, fig: true, zz: false, acertos: true },
+  show: { mm: true, bb: false, niveis: true, lt: true, fig: true, shapes: true, zz: false, acertos: true },
 };
 
 export function usePersistentState<T>(key: string, initial: T): [T, (v: T | ((p: T) => T)) => void] {

@@ -13,6 +13,8 @@ import { PredictionPanel } from './components/PredictionPanel.tsx';
 import { Scoreboard } from './components/Scoreboard.tsx';
 import { StatsPanel } from './components/StatsPanel.tsx';
 import { HowItWorks } from './components/HowItWorks.tsx';
+import { QuickBar } from './components/QuickBar.tsx';
+import { shapeStats } from './engine/shapes.ts';
 import { ImportModal, SessionModal } from './components/Modals.tsx';
 
 type Tab = 'placar' | 'stats' | 'como';
@@ -27,7 +29,8 @@ const OVERLAY_TOGGLES: { key: keyof Settings['show']; label: string; color: stri
   { key: 'mm', label: 'Médias', color: COLORS.mmFast },
   { key: 'bb', label: 'Bollinger', color: COLORS.bb },
   { key: 'niveis', label: 'Suporte/Resist.', color: COLORS.level },
-  { key: 'lt', label: 'LTA/LTB', color: COLORS.lta },
+  { key: 'shapes', label: 'Pirâmides e V', color: COLORS.piramide },
+  { key: 'lt', label: 'Linhas/Canais', color: COLORS.lta },
   { key: 'fig', label: 'Figuras', color: COLORS.fig },
   { key: 'zz', label: 'ZigZag', color: COLORS.zz },
   { key: 'acertos', label: 'Acertos', color: COLORS.hit },
@@ -93,6 +96,8 @@ export default function App() {
     return current ? [...others, seq] : others;
   }, [sessions, current, seq]);
   const sinceZero = useMemo(() => seqStats([seq]).sinceZero, [seq]);
+  // figuras já fechadas em todo o histórico (ou só nesta sessão, se o aprendizado global estiver desligado)
+  const drawingStats = useMemo(() => shapeStats(settings.useGlobal ? allSeqs : [seq]), [settings.useGlobal, allSeqs, seq]);
 
   // ---- Alterações (em fila, com atualização otimista) ----
   const mutate = useCallback(
@@ -360,8 +365,9 @@ export default function App() {
           </section>
             </div>
 
-            <PredictionPanel next={engine?.next ?? null} seq={seq} memory={engine?.memory ?? null} sinceZero={sinceZero} strategy={settings.strategy} onStrategy={(strategy) => setSettings({ ...settings, strategy })} />
+            <PredictionPanel next={engine?.next ?? null} seq={seq} memory={engine?.memory ?? null} sinceZero={sinceZero} strategy={settings.strategy} onStrategy={(strategy) => setSettings({ ...settings, strategy })} channel={overlays.channel} shapeStats={drawingStats} />
           </main>
+          <QuickBar next={engine?.next ?? null} hasSpins={current.spins.length > 0} onAdd={addSpins} onUndo={undo} />
         </>
       )}
 

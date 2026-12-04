@@ -19,6 +19,8 @@ export const COLORS = {
   lta: '#0d9488',
   ltb: '#db2777',
   fig: '#9333ea',
+  piramide: '#7c3aed',
+  v: '#0891b2',
   zz: '#a8a29e',
   grid: '#ece8df',
   gridStrong: '#d9d3c6',
@@ -85,7 +87,10 @@ function LineChart({ spins, prices, overlays: ov, next, evals, settings: s, W }:
   const [hover, setHover] = useState<number | null>(null);
   const n = spins.length;
   const start = s.windowSize ? Math.max(0, n - s.windowSize) : 0;
-  const span = n + 1 - start;
+  // abre espaço à direita para a projeção das figuras em formação
+  const forming = s.show.shapes ? ov.forming.filter((f) => f.state === 'formando') : [];
+  const ahead = Math.min(8, Math.max(1, ...forming.map((f) => f.remaining)));
+  const span = n + ahead - start;
   const plotW = W - PAD.l - PAD.r;
   const plotH = H - PAD.t - PAD.b;
 
@@ -100,6 +105,12 @@ function LineChart({ spins, prices, overlays: ov, next, evals, settings: s, W }:
       lo = Math.min(lo, prices[n] + next.dir);
       hi = Math.max(hi, prices[n] + next.dir);
     }
+    if (s.show.shapes) {
+      for (const f of ov.forming) {
+        lo = Math.min(lo, f.target);
+        hi = Math.max(hi, f.target);
+      }
+    }
     if (s.show.bb) {
       for (let i = start; i <= n; i++) {
         if (ov.bbUp[i] !== null) hi = Math.max(hi, ov.bbUp[i] as number);
@@ -112,7 +123,7 @@ function LineChart({ spins, prices, overlays: ov, next, evals, settings: s, W }:
       hi = mid + 4;
     }
     return [Math.floor(lo) - 1, Math.ceil(hi) + 2];
-  }, [prices, start, n, next, s.show.bb, ov]);
+  }, [prices, start, n, next, s.show.bb, s.show.shapes, ov]);
 
   const x = (i: number) => PAD.l + ((i - start) / Math.max(1, span)) * plotW;
   const y = (p: number) => PAD.t + ((hi - p) / (hi - lo)) * plotH;
@@ -132,8 +143,12 @@ function LineChart({ spins, prices, overlays: ov, next, evals, settings: s, W }:
   const levels: number[] = [];
   for (let p = lo; p <= hi; p++) levels.push(p);
 
-  const lines = [ov.lta, ov.ltb].filter((l) => l !== null);
+  const lines = [ov.channel.upper, ov.channel.lower].filter((l) => l !== null);
   const pat = ov.pattern;
+  const shapes = s.show.shapes ? ov.shapes.filter((d) => d.right.i > start) : [];
+  // só os três últimos desenhos ganham nome, para não poluir
+  const named = new Set(shapes.slice(-3));
+  const lineColor = (side: 'cima' | 'baixo') => (side === 'baixo' ? COLORS.lta : COLORS.ltb);
   const hoverEval = hover !== null && hover > 0 ? evals[hover - 1] : undefined;
 
   return (
@@ -179,6 +194,25 @@ function LineChart({ spins, prices, overlays: ov, next, evals, settings: s, W }:
             </>
           )}
 
+          {/* Pirâmides e V que apareceram */}
+          {shapes.map((d) => {
+            const color = COLORS[d.kind];
+            return (
+              <g key={`${d.kind}-${d.apex.i}`}>
+                <polygon
+                  points={[d.left, d.apex, d.right].map((p) => `${x(p.i)},${y(p.p)}`).join(' ')}
+                  fill={color}
+                  fillOpacity={d.equal ? 0.13 : 0.07}
+                  stroke={color}
+                  strokeOpacity={0.5}
+                  strokeWidth={1}
+                />
+                {d.equal &&
+                  [d.left, d.right].map((p) => <rect key={p.i} x={x(p.i) - 3} y={y(p.p) - 3} width={6} height={6} fill="none" stroke={color} strokeWidth={1.4} />)}
+              </g>
+            );
+          })}
+
           {/* Suportes e resistências */}
           {s.show.niveis &&
             ov.levels.map((l) => (
@@ -206,13 +240,12 @@ function LineChart({ spins, prices, overlays: ov, next, evals, settings: s, W }:
             </>
           )}
 
-          {/* LTA / LTB */}
+          {/* Linhas, canais e triângulos */}
           {s.show.lt &&
             lines.map((l) => {
               const x0 = Math.max(l.a.i, start);
-              const color = l.kind === 'LTA' ? COLORS.lta : COLORS.ltb;
               return (
-                <line key={l.kind} x1={x(x0)} y1={y(lineAt(l, x0))} x2={x(n + 1)} y2={y(lineAt(l, n + 1))} stroke={color} strokeWidth={1.6} />
+                <line key={l.side} x1={x(x0)} y1={y(lineAt(l, x0))} x2={x(n + 1)} y2={y(lineAt(l, n + 1))} stroke={lineColor(l.side)} strokeWidth={1.6} />
               );
             })}
 
@@ -261,6 +294,26 @@ function LineChart({ spins, prices, overlays: ov, next, evals, settings: s, W }:
               sp.o === 'Z' ? <circle key={k} cx={x(start + k + 1)} cy={y(prices[start + k + 1])} r={3} fill={COLORS.Z} /> : null,
             )}
 
+          {/* Figuras em formação: onde o lado direito fecharia */}
+          {forming.map((f) => {
+            const color = COLORS[f.kind];
+            const end = n + Math.min(ahead, f.remaining);
+            return (
+              <g key={f.scale}>
+                <line x1={x(f.base.i)} y1={y(f.target)} x2={x(end)} y2={y(f.target)} stroke={color} strokeDasharray="2 3" strokeWidth={1.4} />
+                <polyline
+                  points={`${x(f.base.i)},${y(f.base.p)} ${x(f.apex.i)},${y(f.apex.p)}`}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={5}
+                  strokeOpacity={0.22}
+                />
+                <line x1={x(n)} y1={y(P)} x2={x(end)} y2={y(f.target)} stroke={color} strokeDasharray="6 4" strokeWidth={1.8} />
+                <circle cx={x(end)} cy={y(f.target)} r={4.5} fill="none" stroke={color} strokeWidth={2} />
+              </g>
+            );
+          })}
+
           {/* Projeção da próxima rodada */}
           {next && n > 0 && next.dir !== 0 && (
             <g className="projection">
@@ -285,11 +338,43 @@ function LineChart({ spins, prices, overlays: ov, next, evals, settings: s, W }:
           lines.map((l) => {
             const ly = Math.min(PAD.t + plotH, Math.max(PAD.t, y(lineAt(l, n + 1))));
             return (
-              <text key={l.kind} x={x(n + 1) - 4} y={ly + (l.kind === 'LTA' ? 14 : -6)} textAnchor="end" className="ov-label fig-label" fill={l.kind === 'LTA' ? COLORS.lta : COLORS.ltb}>
-                {l.kind}
+              <text key={l.side} x={x(n) - 4} y={ly + (l.side === 'baixo' ? 14 : -6)} textAnchor="end" className="ov-label fig-label" fill={lineColor(l.side)}>
+                {l.name}
               </text>
             );
           })}
+        {s.show.lt && ov.channel.label && (
+          <text x={PAD.l + 6} y={PAD.t + 12} className="ov-label fig-label" fill={COLORS.lta}>
+            Linhas: {ov.channel.label.toLowerCase()}
+          </text>
+        )}
+        {shapes
+          .filter((d) => named.has(d))
+          .map((d) => (
+            <text
+              key={`${d.kind}-${d.apex.i}`}
+              x={x(d.apex.i)}
+              y={y(d.apex.p) + (d.kind === 'piramide' ? -8 : 17)}
+              textAnchor="middle"
+              className="ov-label fig-label"
+              fill={COLORS[d.kind]}
+            >
+              {d.kind === 'piramide' ? 'pirâmide' : 'V'}
+              {d.equal ? ' =' : ''}
+            </text>
+          ))}
+        {forming.map((f) => (
+          <text
+            key={f.scale}
+            x={x(n + Math.min(ahead, f.remaining)) + 6}
+            y={y(f.target) + (f.kind === 'piramide' ? 17 : -9)}
+            textAnchor="end"
+            className="ov-label fig-label"
+            fill={COLORS[f.kind]}
+          >
+            alvo {f.target}
+          </text>
+        ))}
         {s.show.niveis &&
           ov.levels.map((l) => (
             <text key={l.p} x={PAD.l + plotW + 22} y={y(l.p) + 4} className="ov-label" fill={COLORS.level}>

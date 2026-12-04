@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Outcome } from '../src/engine/types.ts';
 import { predict, runBase, runCurrent, runEngine } from '../src/engine/engine.ts';
 import { Memory } from '../src/engine/memory.ts';
-import { detectPattern, pricesOf, seriesOf, zigzag } from '../src/engine/series.ts';
+import { channelAt, detectPattern, pricesOf, seriesOf, zigzag } from '../src/engine/series.ts';
+import { activeShapes, shapeHistory, shapeStats } from '../src/engine/shapes.ts';
 import { parseSequence } from '../src/engine/parse.ts';
 import { binomPValue, mergeEvals, seqStats, summarize, wilson } from '../src/engine/stats.ts';
 import { fairSpins, mulberry32, stickySpins, toSessions } from '../scripts/rng.ts';
@@ -40,6 +41,63 @@ describe('figuras', () => {
     const pat = detectPattern(p, p.length - 1, zigzag(p, p.length - 1));
     expect(pat?.kind).toBe('W');
     expect(pat?.dir).toBe(1);
+  });
+});
+
+describe('pirâmides e V', () => {
+  const at = (s: string) => {
+    const p = pricesOf(S(s));
+    return activeShapes(p, p.length - 1);
+  };
+
+  it('pirâmide se formando: alvo é o nível da ponta esquerda e a leitura é descer', () => {
+    const shapes = at('BBBBRR');
+    // reta e grande coincidem: conta uma vez só
+    expect(shapes).toHaveLength(1);
+    expect(shapes[0]).toMatchObject({ scale: 'grande', kind: 'piramide', state: 'formando', target: 0, remaining: 2, expected: -1 });
+    expect(shapes[0].chance).toBeCloseTo(3 / 5, 10);
+  });
+
+  it('pirâmide que acabou de fechar aponta a virada; depois de passar do alvo, some', () => {
+    expect(at('BBBBRRRR').every((x) => x.state === 'fechou' && x.expected === 1)).toBe(true);
+    expect(at('BBBBRRRR').length).toBeGreaterThan(0);
+    expect(at('BBBBRRRRR')).toEqual([]);
+  });
+
+  it('V com as duas pontas iguais é desenhado', () => {
+    // sobe 1, desce 3, sobe 3: pontas do V no mesmo nível
+    const { drawn } = shapeHistory(pricesOf(S('BRRRBBB')));
+    expect(drawn).toContainEqual(expect.objectContaining({ kind: 'v', equal: true, left: expect.objectContaining({ p: 1 }), right: expect.objectContaining({ p: 1 }) }));
+  });
+
+  it('roleta justa: figuras fecham na proporção que a geometria prevê', () => {
+    const rand = mulberry32(31);
+    for (const s of shapeStats(Array.from({ length: 40 }, () => fairSpins(rand, 500)))) {
+      expect(s.n).toBeGreaterThan(200);
+      expect(Math.abs(s.closed - s.expected) / s.n).toBeLessThan(0.04);
+    }
+  });
+});
+
+describe('figuras novas e linhas', () => {
+  const full = (s: string) => {
+    const p = pricesOf(S(s));
+    const t = p.length - 1;
+    const zz = zigzag(p, t);
+    return { pat: detectPattern(p, t, zz), ch: channelAt(zz, t) };
+  };
+
+  it('topo triplo', () => {
+    expect(full('BBBBRRBBRRBBRR').pat?.kind).toBe('TT');
+  });
+
+  it('três pirâmides em escada', () => {
+    expect(full('BBBRRBBBBRRBBBBRR').pat?.kind).toBe('P3');
+  });
+
+  it('dá nome ao canal de alta e à caixa', () => {
+    expect(full('BBBBRRBBBBRRBBBBRR').ch.label).toBe('Canal de alta');
+    expect(full('BBBBRRBBRRBBRR').ch.label).toBe('Caixa (retângulo)');
   });
 });
 

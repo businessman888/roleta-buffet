@@ -1,16 +1,6 @@
 import { BB_LEN, MM_FAST, MM_SLOW } from './indicators.ts';
-import {
-  detectPattern,
-  levelsAt,
-  sma,
-  std,
-  trendLines,
-  zigzag,
-  type Level,
-  type Pattern,
-  type Pivot,
-  type TrendLine,
-} from './series.ts';
+import { channelAt, detectPattern, levelsAt, sma, std, zigzag, type Channel, type Level, type Pattern, type Pivot } from './series.ts';
+import { activeShapes, shapeHistory, type ActiveShape, type DrawnShape } from './shapes.ts';
 
 export interface Overlays {
   mmFast: (number | null)[];
@@ -20,9 +10,12 @@ export interface Overlays {
   bbLo: (number | null)[];
   pivots: Pivot[];
   levels: Level[];
-  lta: TrendLine | null;
-  ltb: TrendLine | null;
+  channel: Channel;
   pattern: Pattern | null;
+  /** Pirâmides e V que já apareceram na sessão. */
+  shapes: DrawnShape[];
+  /** Pirâmides e V em formação agora. */
+  forming: ActiveShape[];
 }
 
 /** Tudo o que é desenhado sobre o gráfico da sessão (no instante atual). */
@@ -36,7 +29,6 @@ export function computeOverlays(prices: number[]): Overlays {
   const bbUp = bbMid.map((m, i) => (m === null ? null : m + 2 * (bbSd[i] as number)));
   const bbLo = bbMid.map((m, i) => (m === null ? null : m - 2 * (bbSd[i] as number)));
   const zz = zigzag(prices, t);
-  const { lta, ltb } = trendLines(zz, t);
   return {
     mmFast,
     mmSlow,
@@ -45,8 +37,9 @@ export function computeOverlays(prices: number[]): Overlays {
     bbLo,
     pivots: zz.pivots,
     levels: t >= 10 ? levelsAt(zz, t) : [],
-    lta: t >= 15 ? lta : null,
-    ltb: t >= 15 ? ltb : null,
+    channel: t >= 15 ? channelAt(zz, t) : { upper: null, lower: null, label: null },
     pattern: t >= 10 ? detectPattern(prices, t, zz) : null,
+    shapes: shapeHistory(prices).drawn,
+    forming: activeShapes(prices, t),
   };
 }

@@ -1,3 +1,6 @@
+import type { ActiveShape } from './shapes.ts';
+import type { Pattern } from './series.ts';
+
 /** Resultado de uma rodada: B = preto (sobe), R = vermelho (desce), Z = zero (fica parado). */
 export type Outcome = 'B' | 'R' | 'Z';
 
@@ -32,7 +35,8 @@ export type IndicatorId =
   | 'niveis'
   | 'lta'
   | 'divergencia'
-  | 'exaustao';
+  | 'exaustao'
+  | 'simetria';
 
 /**
  * Estratégia de leitura:
@@ -100,6 +104,10 @@ export interface Prediction {
   leg: LegInfo | null;
   /** Soma das puxadas para cada lado. */
   pull: { black: number; red: number };
+  /** Pirâmides e V em formação (ou que acabaram de fechar). */
+  shapes: ActiveShape[];
+  /** Figura de topos/fundos ativa (M, W, OCO, triplos...). */
+  pattern: Pattern | null;
 }
 
 export interface EvalRecord {

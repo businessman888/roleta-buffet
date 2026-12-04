@@ -7,6 +7,7 @@ import { runEngine } from '../src/engine/engine.ts';
 import { BUCKETS, INDICATORS, SIGNAL_THRESHOLD, STRATEGY_LABEL } from '../src/engine/meta.ts';
 import { compareStrategies, STRATEGIES } from '../src/engine/compare.ts';
 import { mergeEvals, summarize, verdict } from '../src/engine/stats.ts';
+import { shapeName, shapeStats } from '../src/engine/shapes.ts';
 import { fairSpins, mulberry32, stickySpins, toSessions } from './rng.ts';
 
 const mode = process.argv[2] ?? 'justa';
@@ -45,4 +46,9 @@ const cmp = compareStrategies(sessions, sessions[sessions.length - 1].id, true);
 for (const st of STRATEGIES) {
   const x = cmp[st];
   console.log(`  ${STRATEGY_LABEL[st].padEnd(18)} ${pc(x.hits, x.n).padStart(6)}  de ${x.n} · banca ${x.bankAll.at(-1)} fichas`);
+}
+
+console.log('\nPirâmides e V que se completaram (observado × esperado pela geometria):');
+for (const x of shapeStats(seqs)) {
+  console.log(`  ${shapeName(x.kind, x.scale).padEnd(18)} ${pc(x.closed, x.n).padStart(6)}  ×  ${pc(x.expected, x.n).padStart(6)}  (${x.n} formações)`);
 }

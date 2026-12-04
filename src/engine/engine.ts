@@ -2,7 +2,8 @@ import type { Dir, EvalRecord, Outcome, Prediction, Reading, Regime, Session, Si
 import { INDICATORS, SIGNAL_THRESHOLD } from './meta.ts';
 import { INDICATOR_FNS, type Ctx } from './indicators.ts';
 import { Memory, perfOf } from './memory.ts';
-import { efficiency, legAt, seriesOf, zigzag, type SessionSeries } from './series.ts';
+import { detectPattern, efficiency, legAt, seriesOf, zigzag, type SessionSeries } from './series.ts';
+import { activeShapes } from './shapes.ts';
 import { dirOf } from './roulette.ts';
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -52,7 +53,9 @@ export function predict(seq: Outcome[], series: SessionSeries, t: number, memory
   const zz = zigzag(prices, t);
   const leg = legAt(prices, t, zz);
   const move = moveAt(seq, t);
-  const ctx: Ctx = { seq, prices, prefMax, prefMin, t, zz, leg, memory };
+  const pattern = t >= 10 ? detectPattern(prices, t, zz) : null;
+  const shapes = activeShapes(prices, t);
+  const ctx: Ctx = { seq, prices, prefMax, prefMin, t, zz, leg, pattern, shapes, memory };
   const regime = regimeAt(seq, prices, t);
   let num = 0;
   let den = 0;
@@ -75,7 +78,7 @@ export function predict(seq: Outcome[], series: SessionSeries, t: number, memory
   });
   const score = den > 0 ? num / den : 0;
   const dir: Dir = Math.abs(score) < 1e-9 ? 0 : score > 0 ? 1 : -1;
-  return { dir, score, signal: Math.abs(score) >= SIGNAL_THRESHOLD, readings, regime, strategy, move, leg, pull };
+  return { dir, score, signal: Math.abs(score) >= SIGNAL_THRESHOLD, readings, regime, strategy, move, leg, pull, shapes, pattern };
 }
 
 /** Passa uma sessão inteira pelo motor: prevê cada rodada e depois aprende com ela. */

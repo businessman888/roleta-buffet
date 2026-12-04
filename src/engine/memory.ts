@@ -8,12 +8,21 @@ export interface Tally {
   hits: number;
 }
 
-type ContBreak = { cont: number; brk: number };
+export type ContBreak = { cont: number; brk: number };
 
 /** Fator de peso pelo desempenho: acerto alto ganha peso (até 2×), acerto baixo perde (até 0,25×). */
 export function perfOf({ n, hits }: Tally): number {
   const acc = (hits + PERF_PRIOR / 2) / (n + PERF_PRIOR);
   return Math.min(2, Math.max(0.25, 1 + 8 * (acc - 0.5)));
+}
+
+export const shapeKey = (s: { scale: string; state: string }) => `${s.scale}:${s.state}`;
+
+function count(map: Map<string, ContBreak>, key: string, followed: boolean): void {
+  const c = map.get(key) ?? { cont: 0, brk: 0 };
+  if (followed) c.cont++;
+  else c.brk++;
+  map.set(key, c);
 }
 
 /**
@@ -33,6 +42,10 @@ export class Memory {
   legs: ContBreak[] = Array.from({ length: LEG_MAX_KEY + 1 }, () => ({ cont: 0, brk: 0 }));
   /** Padrão das últimas rodadas (ex.: "BRB") → contagem do que veio depois [preto, vermelho, zero]. */
   ngram = new Map<string, [number, number, number]>();
+  /** Por figura (M, W...): quantas vezes a rodada seguinte cumpriu a leitura clássica / não cumpriu. */
+  figs = new Map<string, ContBreak>();
+  /** Por fase de pirâmide/V ("tamanho:estado"): a rodada seguinte seguiu a simetria / não seguiu. */
+  shapes = new Map<string, ContBreak>();
   /** Total de rodadas aprendidas. */
   spins = 0;
 
@@ -44,6 +57,8 @@ export class Memory {
     m.streak = this.streak.map((x) => ({ ...x }));
     m.legs = this.legs.map((x) => ({ ...x }));
     m.ngram = new Map([...this.ngram].map(([k, v]) => [k, [...v] as [number, number, number]]));
+    m.figs = new Map([...this.figs].map(([k, v]) => [k, { ...v }]));
+    m.shapes = new Map([...this.shapes].map(([k, v]) => [k, { ...v }]));
     m.spins = this.spins;
     return m;
   }
@@ -75,6 +90,8 @@ export class Memory {
         b.n++;
         if (pred.dir === od) b.hits++;
       }
+      if (pred.pattern) count(this.figs, pred.pattern.kind, od === pred.pattern.dir);
+      for (const sh of pred.shapes) count(this.shapes, shapeKey(sh), od === sh.expected);
       const { color, k } = lastStreak(seq, t);
       if (color) {
         const s = this.streak[Math.min(k, STREAK_MAX_KEY)];

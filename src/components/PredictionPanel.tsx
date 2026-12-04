@@ -5,6 +5,9 @@ import { STRATEGIES } from '../engine/compare.ts';
 import { colorWord, dirLabel } from '../engine/roulette.ts';
 import { lastStreak } from '../engine/series.ts';
 import { fmtNum, fmtPct } from '../hooks.ts';
+import type { Channel } from '../engine/series.ts';
+import type { ShapeStat } from '../engine/shapes.ts';
+import { Drawings } from './Drawings.tsx';
 
 interface Props {
   next: Prediction | null;
@@ -13,6 +16,8 @@ interface Props {
   sinceZero: number | null;
   strategy: Strategy;
   onStrategy: (s: Strategy) => void;
+  channel: Channel;
+  shapeStats: ShapeStat[];
 }
 
 const icon = (d: number) => (d > 0 ? '▲' : d < 0 ? '▼' : '•');
@@ -61,7 +66,7 @@ function ReadingRow({ r, idx, share, memory }: { r: Reading; idx: number; share:
   );
 }
 
-export function PredictionPanel({ next, seq, memory, sinceZero, strategy, onStrategy }: Props) {
+export function PredictionPanel({ next, seq, memory, sinceZero, strategy, onStrategy, channel, shapeStats }: Props) {
   if (!next) return <section className="card predict" />;
   const dir = next.dir;
   const abs = Math.abs(next.score);
@@ -177,6 +182,8 @@ export function PredictionPanel({ next, seq, memory, sinceZero, strategy, onStra
           </div>
         )}
       </div>
+
+      <Drawings next={next} channel={channel} memory={memory} stats={shapeStats} />
 
       <h3 className="section-title">Por quê · do voto mais forte ao mais fraco</h3>
       {voting.length ? (

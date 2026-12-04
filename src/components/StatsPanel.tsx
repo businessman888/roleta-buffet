@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Outcome } from '../engine/types.ts';
 import { seqStats } from '../engine/stats.ts';
+import { shapeName, shapeStats } from '../engine/shapes.ts';
 import { colorWord, P_COLOR, P_ZERO } from '../engine/roulette.ts';
 import { fmtNum, fmtPct } from '../hooks.ts';
 
@@ -12,6 +13,7 @@ interface Props {
 export function StatsPanel({ current, all }: Props) {
   const [scope, setScope] = useState<'sessao' | 'todas'>('sessao');
   const st = useMemo(() => seqStats(scope === 'sessao' ? [current] : all), [scope, current, all]);
+  const shapes = useMemo(() => shapeStats(scope === 'sessao' ? [current] : all), [scope, current, all]);
   const nz = st.black + st.red;
   const maxRun = Math.max(1, ...st.runs.slice(1));
 
@@ -55,6 +57,36 @@ export function StatsPanel({ current, all }: Props) {
             {st.total ? fmtPct(st.zero / st.total, 1) : '—'} · esperado {fmtPct(P_ZERO, 1)}
           </span>
         </div>
+      </div>
+
+      <div className="shape-stats">
+        <h4>Pirâmides e V: elas se completam?</h4>
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Desenho</th>
+              <th>Formações resolvidas</th>
+              <th>Fecharam (pontas iguais)</th>
+              <th>No seu histórico</th>
+              <th>No acaso puro</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shapes.map((s) => (
+              <tr key={`${s.kind}-${s.scale}`}>
+                <td>{shapeName(s.kind, s.scale)}</td>
+                <td>{s.n}</td>
+                <td>{s.closed}</td>
+                <td>{s.n ? fmtPct(s.closed / s.n) : '—'}</td>
+                <td className="muted">{s.n ? fmtPct(s.expected / s.n) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="muted small">
+          Compare as duas últimas colunas. Muitas figuras fecham só pela geometria (quando falta pouco, é fácil chegar lá). Um desenho só tem valor se fechar bem mais
+          vezes do que no acaso, e isso com dezenas de casos.
+        </p>
       </div>
 
       <div className="two-col">

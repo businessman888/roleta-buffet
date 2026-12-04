@@ -134,11 +134,12 @@ export function lastStreak(seq: Outcome[], t: number): { color: Outcome | null; 
 
 // ---------- Figuras gráficas ----------
 
-export type PatternKind = 'M' | 'W' | 'OCO' | 'OCOI';
+export type PatternKind = 'M' | 'W' | 'OCO' | 'OCOI' | 'TT' | 'TF' | 'P3' | 'V3';
 
 export interface Pattern {
   kind: PatternKind;
   label: string;
+  /** Direção da leitura clássica da figura. */
   dir: Dir;
   points: Pivot[];
   neck: number;
@@ -151,33 +152,52 @@ export function detectPattern(prices: number[], t: number, zz: ZigZag): Pattern 
   const L = pv.length;
   const P = prices[t];
   const recent = (x: Pivot) => t - x.i <= 12;
+  const spread = (...xs: Pivot[]) => Math.max(...xs.map((x) => x.p)) - Math.min(...xs.map((x) => x.p));
+  const top = (kind: PatternKind, label: string, points: Pivot[], neck: number): Pattern => ({ kind, label, dir: -1, points, neck, broke: P < neck });
+  const bottom = (kind: PatternKind, label: string, points: Pivot[], neck: number): Pattern => ({ kind, label, dir: 1, points, neck, broke: P > neck });
 
   if (L >= 5) {
-    const [a, b, c, d, e] = pv.slice(-5);
+    const five = pv.slice(-5);
+    const [a, b, c, d, e] = five;
+    const topSide = zz.dir === -1 && e.type === 'H' && recent(e);
+    const bottomSide = zz.dir === 1 && e.type === 'L' && recent(e);
     // Ombro-cabeça-ombro (topo): H L H L H, cabeça mais alta, ombros parecidos.
-    if (zz.dir === -1 && a.type === 'H' && e.type === 'H' && c.p > a.p && c.p > e.p && Math.abs(a.p - e.p) <= 1 && recent(e)) {
+    if (topSide && c.p > a.p && c.p > e.p && Math.abs(a.p - e.p) <= 1) {
       const neck = Math.min(b.p, d.p);
-      if (P >= neck - 2) {
-        return { kind: 'OCO', label: 'OCO', dir: -1, points: [a, b, c, d, e], neck, broke: P < neck };
-      }
+      if (P >= neck - 2) return top('OCO', 'OCO', five, neck);
     }
     // OCO invertido (fundo): L H L H L, cabeça mais baixa.
-    if (zz.dir === 1 && a.type === 'L' && e.type === 'L' && c.p < a.p && c.p < e.p && Math.abs(a.p - e.p) <= 1 && recent(e)) {
+    if (bottomSide && c.p < a.p && c.p < e.p && Math.abs(a.p - e.p) <= 1) {
       const neck = Math.max(b.p, d.p);
-      if (P <= neck + 2) {
-        return { kind: 'OCOI', label: 'OCO invertido', dir: 1, points: [a, b, c, d, e], neck, broke: P > neck };
-      }
+      if (P <= neck + 2) return bottom('OCOI', 'OCO invertido', five, neck);
+    }
+    // Três topos no mesmo nível.
+    if (topSide && spread(a, c, e) <= 1) {
+      const neck = Math.min(b.p, d.p);
+      if (P >= neck - 2) return top('TT', 'Topo triplo', five, neck);
+    }
+    if (bottomSide && spread(a, c, e) <= 1) {
+      const neck = Math.max(b.p, d.p);
+      if (P <= neck + 2) return bottom('TF', 'Fundo triplo', five, neck);
+    }
+    // Três pirâmides em escada (cada topo mais alto): leitura clássica de exaustão.
+    if (topSide && a.p < c.p && c.p < e.p && b.p < d.p) {
+      if (P >= d.p) return top('P3', 'Três pirâmides subindo', five, d.p);
+    }
+    // Três "V" em escada descendo.
+    if (bottomSide && a.p > c.p && c.p > e.p && b.p > d.p) {
+      if (P <= d.p) return bottom('V3', 'Três V descendo', five, d.p);
     }
   }
   if (L >= 3) {
     const [a, b, c] = pv.slice(-3);
     // Topo duplo (M): H L H com topos no mesmo nível (±1), perna direita descendo.
     if (zz.dir === -1 && a.type === 'H' && Math.abs(a.p - c.p) <= 1 && recent(c) && P >= b.p - 2) {
-      return { kind: 'M', label: 'Topo duplo (M)', dir: -1, points: [a, b, c], neck: b.p, broke: P < b.p };
+      return top('M', 'Topo duplo (M)', [a, b, c], b.p);
     }
     // Fundo duplo (W): L H L com fundos no mesmo nível (±1), perna direita subindo.
     if (zz.dir === 1 && a.type === 'L' && Math.abs(a.p - c.p) <= 1 && recent(c) && P <= b.p + 2) {
-      return { kind: 'W', label: 'Fundo duplo (W)', dir: 1, points: [a, b, c], neck: b.p, broke: P > b.p };
+      return bottom('W', 'Fundo duplo (W)', [a, b, c], b.p);
     }
   }
   return null;
@@ -207,32 +227,56 @@ export function levelsAt(zz: ZigZag, t: number): Level[] {
   return [...map.values()].filter((l) => l.touches >= 2).sort((a, b) => a.p - b.p);
 }
 
-// ---------- Linhas de tendência (LTA / LTB) ----------
+// ---------- Linhas, canais e triângulos ----------
 
 export interface TrendLine {
-  kind: 'LTA' | 'LTB';
+  /** Linha de cima (pelos topos) ou de baixo (pelos fundos). */
+  side: 'cima' | 'baixo';
+  /** LTA, LTB ou linha dos topos / fundos. */
+  name: string;
   a: Pivot;
   b: Pivot;
   slope: number;
 }
 
+export interface Channel {
+  upper: TrendLine | null;
+  lower: TrendLine | null;
+  /** Nome do desenho formado pelas duas linhas (null se não formam um desenho claro). */
+  label: string | null;
+}
+
 export const lineAt = (l: TrendLine, x: number) => l.b.p + l.slope * (x - l.b.i);
 
-/** LTA: liga os dois últimos fundos ascendentes. LTB: liga os dois últimos topos descendentes. */
-export function trendLines(zz: ZigZag, t: number): { lta: TrendLine | null; ltb: TrendLine | null } {
-  const lows = zz.pivots.filter((p) => p.type === 'L');
-  const highs = zz.pivots.filter((p) => p.type === 'H');
-  let lta: TrendLine | null = null;
-  let ltb: TrendLine | null = null;
-  if (lows.length >= 2) {
-    const [a, b] = lows.slice(-2);
-    if (b.p > a.p && t - a.i <= 80) lta = { kind: 'LTA', a, b, slope: (b.p - a.p) / (b.i - a.i) };
+function lineThrough(side: TrendLine['side'], pivots: Pivot[], t: number): TrendLine | null {
+  if (pivots.length < 2) return null;
+  const [a, b] = pivots.slice(-2);
+  if (t - a.i > 80) return null;
+  const slope = (b.p - a.p) / (b.i - a.i);
+  const name = side === 'cima' ? (slope < 0 ? 'LTB' : 'linha dos topos') : slope > 0 ? 'LTA' : 'linha dos fundos';
+  return { side, name, a, b, slope };
+}
+
+/**
+ * Liga os dois últimos topos e os dois últimos fundos e dá nome ao desenho:
+ * canal de alta/baixa, caixa ou triângulo. Diferenças de até 1 linha contam como "plano".
+ */
+export function channelAt(zz: ZigZag, t: number): Channel {
+  const upper = lineThrough('cima', zz.pivots.filter((p) => p.type === 'H'), t);
+  const lower = lineThrough('baixo', zz.pivots.filter((p) => p.type === 'L'), t);
+  let label: string | null = null;
+  if (upper && lower) {
+    const trend = (d: number) => (d > 1 ? 1 : d < -1 ? -1 : 0);
+    const u = trend(upper.b.p - upper.a.p);
+    const l = trend(lower.b.p - lower.a.p);
+    if (u === 1 && l === 1) label = 'Canal de alta';
+    else if (u === -1 && l === -1) label = 'Canal de baixa';
+    else if (u === 0 && l === 0) label = 'Caixa (retângulo)';
+    else if (u === -1 && l === 1) label = 'Triângulo simétrico';
+    else if (u === 0 && l === 1) label = 'Triângulo ascendente';
+    else if (u === -1 && l === 0) label = 'Triângulo descendente';
   }
-  if (highs.length >= 2) {
-    const [a, b] = highs.slice(-2);
-    if (b.p < a.p && t - a.i <= 80) ltb = { kind: 'LTB', a, b, slope: (b.p - a.p) / (b.i - a.i) };
-  }
-  return { lta, ltb };
+  return { upper, lower, label };
 }
 
 // ---------- Regime ----------

@@ -1,19 +1,23 @@
 import type { Dir, IndicatorId, LegInfo, Outcome } from './types.ts';
 import { colorWord, dirLabel, dirOf, LETTER } from './roulette.ts';
 import {
-  detectPattern,
+  channelAt,
   lastStreak,
   levelsAt,
   lineAt,
   rsiAt,
   sma,
   std,
-  trendLines,
+  type Pattern,
   type ZigZag,
 } from './series.ts';
-import type { Memory } from './memory.ts';
+import { shapeName, type ActiveShape } from './shapes.ts';
+import { shapeKey, type ContBreak, type Memory } from './memory.ts';
 import {
   DIV_MIN_GAP,
+  FIG_PRIOR,
+  PRIOR_N,
+  SHAPE_PRIOR,
   LEG_MAX_KEY,
   LEG_MIN_SUPPORT,
   NGRAM_MAX,
@@ -35,6 +39,8 @@ export interface Ctx {
   t: number;
   zz: ZigZag;
   leg: LegInfo | null;
+  pattern: Pattern | null;
+  shapes: ActiveShape[];
   memory: Memory;
 }
 
@@ -171,29 +177,61 @@ function padrao({ seq, t, memory }: Ctx): RawReading {
 }
 
 // ---------------------------------------------------------------------------
-// 6. Figuras gráficas — M, W, OCO
+// 6. Figuras de topos e fundos — M, W, triplos, três pirâmides, OCO
 // ---------------------------------------------------------------------------
-function figuras({ prices, t, zz }: Ctx): RawReading {
+
+/** Mistura a leitura clássica (prior) com o que aconteceu no histórico. */
+function learned(c: ContBreak | undefined, prior: number) {
+  const cont = c?.cont ?? 0;
+  const n = cont + (c?.brk ?? 0);
+  const p = (cont + prior * PRIOR_N) / (n + PRIOR_N);
+  const hist = n >= 10 ? `no seu histórico a leitura se cumpriu em ${cont} de ${n} rodadas (${pct(cont / n)})` : 'ainda com pouco histórico: vale a leitura clássica, com peso leve';
+  return { edge: p - 0.5, hist, n };
+}
+
+const PATTERN_TEXT: Record<Pattern['kind'], (p: Pattern) => string> = {
+  M: (p) => `Topo duplo (M): topos em ${p.points[0].p} e ${p.points[2].p}, vale em ${p.neck}${p.broke ? ' (vale rompido)' : ''}`,
+  W: (p) => `Fundo duplo (W): fundos em ${p.points[0].p} e ${p.points[2].p}, pico em ${p.neck}${p.broke ? ' (pico rompido)' : ''}`,
+  OCO: (p) => `Ombro-cabeça-ombro: ombros em ${p.points[0].p}/${p.points[4].p}, cabeça em ${p.points[2].p}`,
+  OCOI: (p) => `OCO invertido: ombros em ${p.points[0].p}/${p.points[4].p}, cabeça em ${p.points[2].p}`,
+  TT: (p) => `Topo triplo: ${p.points[0].p}, ${p.points[2].p}, ${p.points[4].p}`,
+  TF: (p) => `Fundo triplo: ${p.points[0].p}, ${p.points[2].p}, ${p.points[4].p}`,
+  P3: (p) => `Três pirâmides em escada (topos ${p.points[0].p} → ${p.points[2].p} → ${p.points[4].p}), sinal clássico de exaustão`,
+  V3: (p) => `Três V em escada (fundos ${p.points[0].p} → ${p.points[2].p} → ${p.points[4].p}), sinal clássico de exaustão`,
+};
+
+function figuras({ t, pattern: pat, memory }: Ctx): RawReading {
   if (t < 10) return na(`Precisa de 10 rodadas (tem ${t}).`);
-  const pat = detectPattern(prices, t, zz);
-  if (!pat) return neutral('Nenhuma figura (M, W, OCO) ativa agora.');
-  const pts = pat.points;
-  let text: string;
-  switch (pat.kind) {
-    case 'M':
-      text = `Topo duplo (M): topos em ${pts[0].p} e ${pts[2].p}, vale em ${pat.neck}. ${pat.broke ? 'Rompeu o vale (linha do pescoço)' : 'Perna direita do M descendo'} → VERMELHO.`;
-      break;
-    case 'W':
-      text = `Fundo duplo (W): fundos em ${pts[0].p} e ${pts[2].p}, pico em ${pat.neck}. ${pat.broke ? 'Rompeu o pico (linha do pescoço)' : 'Perna direita do W subindo'} → PRETO.`;
-      break;
-    case 'OCO':
-      text = `Ombro-cabeça-ombro: ombros em ${pts[0].p}/${pts[4].p}, cabeça em ${pts[2].p}. ${pat.broke ? 'Rompeu a linha do pescoço' : 'Ombro direito descendo'} (${pat.neck}) → VERMELHO.`;
-      break;
-    default:
-      text = `OCO invertido: ombros em ${pts[0].p}/${pts[4].p}, cabeça em ${pts[2].p}. ${pat.broke ? 'Rompeu a linha do pescoço' : 'Ombro direito subindo'} (${pat.neck}) → PRETO.`;
+  if (!pat) return neutral('Nenhuma figura (M, W, triplo, OCO) ativa agora.');
+  const { edge, hist } = learned(memory.figs.get(pat.kind), FIG_PRIOR);
+  const desc = PATTERN_TEXT[pat.kind](pat);
+  if (Math.abs(edge) < 0.02) return neutral(`${desc}. ${hist}: equilibrado.`);
+  const dir = (edge > 0 ? pat.dir : -pat.dir) as Dir;
+  const strength = clamp01(Math.min(0.8, Math.abs(edge) * 5.5) + (pat.broke && edge > 0 ? 0.15 : 0));
+  return { available: true, dir, strength, text: `${desc}; ${hist} → ${dirLabel(dir)}.` };
+}
+
+// ---------------------------------------------------------------------------
+// 11. Simetria — pirâmides e V
+// ---------------------------------------------------------------------------
+function simetria({ t, shapes, memory }: Ctx): RawReading {
+  if (t < 6) return na(`Precisa de 6 rodadas (tem ${t}).`);
+  if (!shapes.length) return neutral('Nenhuma pirâmide ou V se formando agora.');
+  let net = 0;
+  const texts: string[] = [];
+  for (const sh of shapes) {
+    const { edge, hist } = learned(memory.shapes.get(shapeKey(sh)), SHAPE_PRIOR);
+    if (Math.abs(edge) >= 0.01) net += (edge > 0 ? sh.expected : -sh.expected) * Math.min(1, Math.abs(edge) * 5);
+    const name = shapeName(sh.kind, sh.scale);
+    const what =
+      sh.state === 'formando'
+        ? `${name} se formando: alvo nível ${sh.target} (falta${sh.remaining > 1 ? 'm' : ''} ${sh.remaining})`
+        : `${name} acabou de fechar no nível ${sh.target}`;
+    texts.push(`${what}; simetria aponta ${dirLabel(sh.expected)}, ${hist}.`);
   }
-  const base = pat.kind === 'M' || pat.kind === 'W' ? 0.55 : 0.6;
-  return { available: true, dir: pat.dir, strength: base + (pat.broke ? 0.2 : 0), text };
+  const text = texts.join(' ');
+  if (Math.abs(net) < 0.02) return neutral(text);
+  return { available: true, dir: sgn(net), strength: clamp01(Math.abs(net)), text };
 }
 
 // ---------------------------------------------------------------------------
@@ -245,35 +283,37 @@ function niveis({ prices, prefMax, prefMin, t, zz }: Ctx): RawReading {
 }
 
 // ---------------------------------------------------------------------------
-// 8. Linhas de tendência — LTA e LTB
+// 8. Linhas, canais e triângulos
 // ---------------------------------------------------------------------------
 function lta({ prices, t, zz }: Ctx): RawReading {
   if (t < 15) return na(`Precisa de 15 rodadas (tem ${t}).`);
-  const { lta: up, ltb: down } = trendLines(zz, t);
-  if (!up && !down) return neutral('Sem LTA/LTB válida agora (topos e fundos sem inclinação clara).');
+  const { upper, lower, label } = channelAt(zz, t);
+  const lines = [upper, lower].filter((l) => l !== null);
+  if (!lines.length) return neutral('Sem linhas ainda (precisa de dois topos ou dois fundos).');
   const P = prices[t];
   const P1 = prices[t - 1];
   const parts: { dir: Dir; strength: number; text: string }[] = [];
 
-  if (up) {
-    const y = lineAt(up, t);
-    const y2 = lineAt(up, t - 2);
-    if (P < y - 0.5 && prices[t - 2] >= y2 - 0.5) parts.push({ dir: -1, strength: 0.55, text: `Rompeu a LTA (${fmt(y)}) → a alta perdeu força: VERMELHO.` });
-    else if (P >= y - 0.5 && P <= y + 1 && P1 > P) parts.push({ dir: 1, strength: 0.4, text: `Tocou a LTA (${fmt(y)}) vindo de cima → tende a quicar: PRETO.` });
+  for (const line of lines) {
+    const y = lineAt(line, t);
+    const y2 = lineAt(line, t - 2);
+    const top = line.side === 'cima';
+    const out: Dir = top ? 1 : -1;
+    const beyond = (P - y) * out;
+    if (beyond > 0.5 && (prices[t - 2] - y2) * out <= 0.5) {
+      parts.push({ dir: out, strength: 0.5, text: `Rompeu a ${line.name} (${fmt(y)}) para ${top ? 'cima' : 'baixo'}: ${dirLabel(out)}.` });
+    } else if (beyond <= 0.5 && beyond >= -1 && (P - P1) * out > 0) {
+      parts.push({ dir: -out as Dir, strength: 0.4, text: `Encostou na ${line.name} (${fmt(y)}): tende a voltar, ${dirLabel(-out as Dir)}.` });
+    }
   }
-  if (down) {
-    const y = lineAt(down, t);
-    const y2 = lineAt(down, t - 2);
-    if (P > y + 0.5 && prices[t - 2] <= y2 + 0.5) parts.push({ dir: 1, strength: 0.55, text: `Rompeu a LTB (${fmt(y)}) → a baixa perdeu força: PRETO.` });
-    else if (P <= y + 0.5 && P >= y - 1 && P1 < P) parts.push({ dir: -1, strength: 0.4, text: `Tocou a LTB (${fmt(y)}) vindo de baixo → tende a rejeitar: VERMELHO.` });
-  }
+  const shape = label ? `${label}. ` : '';
   if (!parts.length) {
-    const desc = [up && `LTA em ${fmt(lineAt(up, t))}`, down && `LTB em ${fmt(lineAt(down, t))}`].filter(Boolean).join(' · ');
-    return neutral(`${desc}: preço longe das linhas.`);
+    return neutral(`${shape}${lines.map((l) => `${l.name} em ${fmt(lineAt(l, t))}`).join(' · ')}: preço longe das linhas.`);
   }
+  const text = shape + parts.map((p) => p.text).join(' ');
   const net = parts.reduce((s, p) => s + p.dir * p.strength, 0);
-  if (Math.abs(net) < 0.05) return neutral(parts.map((p) => p.text).join(' '));
-  return { available: true, dir: sgn(net), strength: clamp01(Math.abs(net)), text: parts.map((p) => p.text).join(' ') };
+  if (Math.abs(net) < 0.05) return neutral(text);
+  return { available: true, dir: sgn(net), strength: clamp01(Math.abs(net)), text };
 }
 
 // ---------------------------------------------------------------------------
@@ -341,4 +381,5 @@ export const INDICATOR_FNS: Record<IndicatorId, (c: Ctx) => RawReading> = {
   lta,
   divergencia,
   exaustao,
+  simetria,
 };

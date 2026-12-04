@@ -52,11 +52,11 @@ export const INDICATORS: IndicatorMeta[] = [
   },
   {
     id: 'figuras',
-    name: 'Figuras gráficas (M, W, OCO)',
+    name: 'Figuras (M, W, triplos, OCO)',
     short: 'FIG',
     baseWeight: 1,
     description:
-      'Detecta topo duplo (M), fundo duplo (W) e ombro-cabeça-ombro (OCO) nos topos e fundos do gráfico. M e OCO favorecem a perna descendo (vermelho); W e OCO invertido, subindo (preto).',
+      'Detecta topo e fundo duplo (M, W), triplos, três pirâmides em escada e ombro-cabeça-ombro. Começa com a leitura clássica de cada figura e vai aprendendo se, no seu histórico, ela costuma cumprir ou falhar.',
   },
   {
     id: 'niveis',
@@ -68,11 +68,11 @@ export const INDICATORS: IndicatorMeta[] = [
   },
   {
     id: 'lta',
-    name: 'Linhas de tendência (LTA / LTB)',
-    short: 'LT',
+    name: 'Linhas, canais e triângulos',
+    short: 'LIN',
     baseWeight: 0.8,
     description:
-      'LTA liga os dois últimos fundos ascendentes; LTB, os dois últimos topos descendentes. Tocar a linha = tende a quicar; romper a linha = tende a virar a tendência.',
+      'Liga os dois últimos topos e os dois últimos fundos (LTA, LTB, canal, caixa ou triângulo). Tocar uma linha = tende a voltar; romper a linha = tende a continuar na direção do rompimento.',
   },
   {
     id: 'divergencia',
@@ -89,6 +89,14 @@ export const INDICATORS: IndicatorMeta[] = [
     baseWeight: 1,
     description:
       'Ferramenta de quebra. Mede quantas linhas a perna atual já andou desde o último topo/fundo e consulta o histórico: quando uma perna desse tamanho está na ponta, quantas vezes ela esticou mais uma linha e quantas vezes virou. Opina a partir de 10 casos.',
+  },
+  {
+    id: 'simetria',
+    name: 'Simetria (pirâmides e V)',
+    short: 'SIM',
+    baseWeight: 1,
+    description:
+      'Quando uma pirâmide ou um V está se formando, a leitura clássica é o lado direito espelhar o esquerdo até as duas pontas ficarem iguais; fechou a figura, tende a virar. Aprende com o histórico se essa leitura costuma acontecer.',
   },
 ];
 
@@ -120,6 +128,10 @@ export const NGRAM_MIN_SUPPORT = 15;
 export const STREAK_MIN_SUPPORT = 10;
 export const LEG_MAX_KEY = 10;
 export const LEG_MIN_SUPPORT = 10;
+/** Figuras e simetria: começam com a leitura clássica, com o peso de PRIOR_N casos imaginários. */
+export const PRIOR_N = 20;
+export const FIG_PRIOR = 0.6;
+export const SHAPE_PRIOR = 0.55;
 /** Diferença mínima de IFR (pontos) para chamar de divergência (~2 rodadas em 14). */
 export const DIV_MIN_GAP = 10;
 

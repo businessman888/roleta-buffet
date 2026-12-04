@@ -35,12 +35,14 @@ npm run simular  # roda o sistema em 20 mil rodadas aleatórias e mostra o placa
    - No topo do painel você escolhe a estratégia: **Automático**, **Seguir tendência** ou **Prever quebra** (veja abaixo).
 5. **Aprender com todas as sessões** (ligado por padrão): cada sessão nova começa o gráfico do zero, mas usa o que foi aprendido nas anteriores.
 
-O gráfico tem modo **Linha** (rodada a rodada, igual ao caderno) e **Velas** (cada vela agrupa 3, 5, 10 ou 20 rodadas). Dá para ligar e desligar médias, Bollinger, suporte/resistência, LTA/LTB, figuras, zigzag e a faixa de acertos.
+Em telas estreitas (por exemplo, o sistema em meia tela ao lado da mesa), uma barra fixa embaixo mostra a próxima previsão e os botões de registro.
+
+O gráfico tem modo **Linha** (rodada a rodada, igual ao caderno) e **Velas** (cada vela agrupa 3, 5, 10 ou 20 rodadas). Dá para ligar e desligar médias, Bollinger, suporte/resistência, LTA/LTB, figuras, pirâmides e V, zigzag e a faixa de acertos.
 
 ## A lógica
 
 ### 1. A roleta vira um preço
-Começa em 0. Preto +1, vermelho −1, zero 0. Sobre esse "preço" rodam 10 indicadores, cada um votando ▲ preto, ▼ vermelho ou ficando sem voto:
+Começa em 0. Preto +1, vermelho −1, zero 0. Sobre esse "preço" rodam 11 indicadores, cada um votando ▲ preto, ▼ vermelho ou ficando sem voto:
 
 | Indicador | O que olha | Leitura |
 |---|---|---|
@@ -49,13 +51,21 @@ Começa em 0. Preto +1, vermelho −1, zero 0. Sobre esse "preço" rodam 10 indi
 | **Bollinger (20, 2)** | Média ± 2 desvios | Na banda de cima → volta pra média (vermelho); na de baixo → preto |
 | **Sequência** | Cores iguais seguidas | Consulta o histórico: depois de k iguais, continuou ou virou? Só vota com 10+ casos (sem regra fixa) |
 | **Padrão das últimas rodadas** | Últimas 2–6 rodadas (ex.: P·V·P·P) | O que veio depois desse padrão no histórico (mín. 15 casos) |
-| **Figuras (M, W, OCO)** | Topos e fundos do zigzag | Topo duplo (M) e OCO → vermelho; fundo duplo (W) e OCO invertido → preto |
+| **Figuras (M, W, triplos, OCO)** | Topos e fundos do zigzag | M, topo triplo, três pirâmides em escada e OCO → vermelho; W, fundo triplo, três V e OCO invertido → preto. Aprende se cada figura costuma cumprir ou falhar no seu histórico |
 | **Suporte / resistência** | Níveis tocados 2+ vezes | Teste do nível → rejeição; rompimento (ou nova máxima/mínima da sessão) → continuação |
-| **LTA / LTB** | Linha pelos 2 últimos fundos/topos | Tocou a linha → quica; rompeu a linha → vira |
+| **Linhas, canais e triângulos** | Reta pelos 2 últimos topos e pelos 2 últimos fundos (LTA, LTB, canal, caixa, triângulo) | Tocou a linha → volta; rompeu → continua na direção do rompimento |
 | **Divergência (preço × força)** | Topo/fundo novo vs. o anterior | Preço igualou ou passou o topo anterior com menos força (IFR) → a perna está perdendo fôlego → aposta na virada |
 | **Exaustão da perna** | Tamanho da perna atual (linhas desde o último topo/fundo) | Consulta o histórico: pernas desse tamanho continuaram ou viraram? Só vota com 10+ casos |
+| **Simetria (pirâmides e V)** | Figuras em formação | O lado direito tende a espelhar o esquerdo até as pontas ficarem iguais; fechou, tende a virar. Aprende com o histórico |
 
 Topos e fundos vêm de um **zigzag** que só confirma um topo/fundo depois que o preço volta 2 linhas, o que filtra o ruído de cada rodada.
+
+### Desenhos no gráfico
+
+- **Pirâmide (∧) e V (∨):** ponta esquerda, ápice e ponta direita, com pelo menos 3 linhas de altura. A figura **fecha** quando o lado direito volta ao nível da ponta esquerda (pontas iguais, marcadas no gráfico). Há duas medidas: **reta** (sem recuos) e **grande** (tolera recuos de 1 linha).
+- **Projeção:** enquanto a figura se forma, uma linha tracejada mostra o nível-alvo.
+- **Canais, caixa e triângulos:** pelas retas dos dois últimos topos e fundos.
+- Na aba **Estatísticas**, a tabela "Pirâmides e V" compara o que se completou no seu histórico com o que se completaria no acaso. Em roleta justa as duas colunas batem: reta ~16% × 17%, grande ~56% × 56%. Muitas figuras "dão certo" só pela geometria.
 
 ### 2. Os votos são pesados: seguir ou quebrar a sequência
 `peso = peso base × estratégia × desempenho`
@@ -82,9 +92,9 @@ Numa roleta justa cada giro é **independente**: a chance é sempre 18/37 (48,6%
 
 | Roleta simulada (20 mil rodadas) | Automático | Seguir tendência | Prever quebra |
 |---|---|---|---|
-| **Justa** | 50,5% | 50,3% | 50,6% |
-| **Viciada: repete a cor 60% das vezes** (`npm run simular -- viciada 0.6`) | 60,2% | 60,3% | 52,8% |
-| **Viciada: troca de cor 60% das vezes** (`npm run simular -- viciada 0.4`) | 60,1% | 52,2% | 60,2% |
+| **Justa** | 50,6% | 50,6% | 50,7% |
+| **Viciada: repete a cor 60% das vezes** (`npm run simular -- viciada 0.6`) | 60,2% | 60,4% | 53,7% |
+| **Viciada: troca de cor 60% das vezes** (`npm run simular -- viciada 0.4`) | 60,2% | 53,5% | 60,2% |
 
 Na roleta justa nenhuma estratégia sai de 50% e a banca termina negativa (o zero leva cerca de 2,7%). Quando existe um vício, a estratégia certa o captura e o automático descobre sozinho qual lado funciona.
 

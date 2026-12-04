@@ -13,10 +13,11 @@ export function HowItWorks() {
             agrupa N rodadas, com abertura, máxima, mínima e fechamento.
           </p>
 
-          <h4>2. Dez indicadores votam</h4>
+          <h4>2. Onze indicadores votam</h4>
           <p>
             Antes de cada rodada, cada indicador olha o gráfico e vota em preto (▲), vermelho (▼) ou fica sem voto. Alguns seguem o movimento (médias, rompimentos);
-            outros procuram o ponto em que a sequência <b>quebra</b> (IFR, Bollinger, figuras M/W, divergência, exaustão da perna):
+            outros procuram o ponto em que a sequência <b>quebra</b> (IFR, Bollinger, figuras, divergência, exaustão da perna) ou leem a <b>forma</b> do desenho
+            (simetria de pirâmides e V, canais e triângulos):
           </p>
           <ul className="how-list">
             {INDICATORS.map((m) => (
@@ -28,6 +29,23 @@ export function HowItWorks() {
         </div>
 
         <div>
+          <h4>Os desenhos no gráfico</h4>
+          <ul className="how-list">
+            <li>
+              <b>Pirâmide (∧) e V (∨):</b> três pontos, ponta, ápice e ponta. Quando o lado direito volta ao nível da ponta esquerda, as <b>pontas ficam iguais</b>{' '}
+              (marcadas com quadradinhos). “Reta” = lados sem recuo; “grande” = lados que toleram recuos de 1 linha. Mínimo de 3 linhas de altura.
+            </li>
+            <li>
+              <b>Projeção:</b> com uma figura se formando, a linha tracejada colorida mostra o alvo onde ela fecharia. Não é a previsão final, é um dos votos.
+            </li>
+            <li>
+              <b>Linhas, canais e triângulos:</b> ligam os dois últimos topos e fundos (canal de alta ou de baixa, caixa, triângulos).
+            </li>
+            <li>
+              Em <b>Estatísticas</b>, a tabela “Pirâmides e V” compara quantas se completaram no seu histórico com quantas se completariam no puro acaso.
+            </li>
+          </ul>
+
           <h4>3. Como ler o painel “Próxima rodada”</h4>
           <ul className="how-list">
             <li>
@@ -86,13 +104,13 @@ export function HowItWorks() {
             <h4>O que a matemática diz</h4>
             <p>
               Numa roleta justa, cada giro é independente: a bola não lembra das rodadas anteriores, e a chance continua 18 em 37 para cada cor, não importa o
-              desenho do gráfico. Testei o sistema em 20 mil rodadas aleatórias simuladas: o acerto ficou em <b>50%</b> com as três estratégias (seguir 50,3%,
-              quebrar 50,6%, automático 50,5%), como esperado. Com o zero, a banca simulada perde cerca de 2,7% do que é apostado.
+              desenho do gráfico. Testei o sistema em 20 mil rodadas aleatórias simuladas: o acerto ficou em <b>50%</b> com as três estratégias (seguir 50,6%,
+              quebrar 50,7%, automático 50,6%), como esperado. Com o zero, a banca simulada perde cerca de 2,7% do que é apostado.
             </p>
             <p>
               O valor do sistema é <b>medir</b>: se a roleta que você observa tiver um vício real (sequências que grudam, alternância demais, cor favorecida), os
               indicadores que capturam isso ganham peso e o placar sobe de forma consistente. Numa roleta de teste que repete a cor 60% das vezes, “Seguir” chegou a
-              60% e “Prever quebra” ficou em 53%; numa que troca de cor 60% das vezes, foi o inverso (quebra 60%, seguir 52%). O automático chegou a 60% nas
+              60% e “Prever quebra” ficou em 54%; numa que troca de cor 60% das vezes, foi o inverso (quebra 60%, seguir 54%). O automático chegou a 60% nas
               duas. Se o placar ficar em torno de 50% com centenas de rodadas, é sinal de que não há padrão para explorar.
             </p>
           </div>
